@@ -13,16 +13,11 @@
 
 <style>
 html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#140f4a;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-canvas{display:block;width:100vw;height:100vh;touch-action:none}
-#rotate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:#1d1870;color:#fff;font:900 26px/1.3 "Trebuchet MS",Arial,sans-serif;text-align:center;z-index:5}
-#rotate .ph{font-size:80px;animation:rot 1.6s ease-in-out infinite}
-@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
-@media (orientation:portrait){#rotate{display:flex}}
+canvas{display:block;position:fixed;left:0;top:0;touch-action:none;transform-origin:0 0}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="rotate"><div class="ph">📱</div><div>Поверни телефон<br>горизонтально</div></div>
 <script>/*!
  * matter-js 0.20.0 by @liabru
  * http://brm.io/matter-js/
@@ -35,14 +30,19 @@ const ASSETS = {"fi_anchor": "assets/fi_anchor.webp", "s_think": "assets/s_think
 
 // ---------- canvas ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let W = 0, H = 0, DPR = 1;
+let W = 0, H = 0, DPR = 1, ROT = false, VW = 0;
+// always landscape: in portrait the canvas is turned 90° so the game fills the screen sideways
 function resize(){
   DPR = Math.min(window.devicePixelRatio || 1, 2);
-  W = window.innerWidth; H = window.innerHeight;
+  const vw = window.innerWidth, vh = window.innerHeight; VW = vw;
+  ROT = vh > vw;
+  W = ROT ? vh : vw; H = ROT ? vw : vh;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  cv.style.transform = ROT ? 'rotate(90deg) translateY(-100%)' : 'none';
   cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
 }
-window.addEventListener('resize', resize); resize();
+window.addEventListener('resize', resize); window.addEventListener('orientationchange', () => setTimeout(resize, 120)); resize();
 
 // ---------- images ----------
 const IMG = {};
@@ -4068,7 +4068,7 @@ function voiceClip(text){
 const _sayTTS = say;
 say = function(text, delay=0){
   const a = voiceClip(text);
-  if (!a){ _sayTTS(text, delay); return; }
+  if (!a) return;   // only ElevenLabs voice, no browser speech
   if (!soundOn) return;
   setTimeout(() => {
     if (!soundOn) return;
@@ -4078,8 +4078,8 @@ say = function(text, delay=0){
       a.currentTime = 0; a.volume = 1;
       if (musicGain) musicGain.gain.setTargetAtTime(0.05, AC.currentTime, 0.08);
       a.onended = () => { if (musicGain) musicGain.gain.setTargetAtTime(0.16, AC.currentTime, 0.3); };
-      const p = a.play(); if (p && p.catch) p.catch(() => _sayTTS(text, 0));
-    } catch(e){ _sayTTS(text, 0); }
+      const p = a.play(); if (p && p.catch) p.catch(() => {});
+    } catch(e){}
   }, delay);
 };
 
@@ -4578,8 +4578,8 @@ function drawToasts(dt){
 
 // ---------- start screen ----------
 function drawStart(){
-  if (IMG.menu && IMG.menu.complete) ctx.drawImage(IMG.menu, 0, 0, W, H);
-  ctx.fillStyle = 'rgba(15,10,60,0.55)'; ctx.fillRect(0,0,W,H);
+  if (IMG.bgspace && IMG.bgspace.complete) drawGalBg();
+  ctx.fillStyle = 'rgba(15,10,60,0.25)'; ctx.fillRect(0,0,W,H);
   const r = Math.min(W, H) * 0.17, p = 1 + Math.sin(T*4)*0.05;
   ctx.save(); ctx.translate(W/2, H*0.5); ctx.scale(p, p);
   const gr = ctx.createRadialGradient(0,-r*0.3,r*0.1,0,0,r); gr.addColorStop(0,'#ffcf4a'); gr.addColorStop(1,'#ff7b1c');
@@ -4592,7 +4592,7 @@ function drawStart(){
 }
 
 // ---------- input ----------
-function pos(e){ const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+function pos(e){ return ROT ? [e.clientY, VW - e.clientX] : [e.clientX, e.clientY]; }
 cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (pointer.down && pointer.id !== e.pointerId) return;
@@ -4600,7 +4600,7 @@ cv.addEventListener('pointerdown', e => {
   const [x, y] = pos(e);
   initAudio();
   if (!audioStarted && scene !== 'start'){ audioStarted = true; playSong(SONGS[scene] ? scene : 'menu'); }
-  if (scene === 'start'){ audioStarted = true; goFullscreen(); SFX.click(); playSong('menu'); say('Привет, Давид! Добро пожаловать в Мир Давида!'); changeScene('menu'); return; }
+  if (scene === 'start'){ audioStarted = true; goFullscreen(); SFX.click(); playSong('menu'); say('Привет, Давид! Куда полетим?'); changeScene('menu'); return; }
   if (!(document.fullscreenElement || document.webkitFullscreenElement)) goFullscreen();
   if (fadeDir) return;
   if (scene === 'menu') menuTap(x, y);
