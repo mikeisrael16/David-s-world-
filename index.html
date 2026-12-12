@@ -394,7 +394,7 @@ let T = 0;                  // global time
 let fade = 0, fadeTo = null, fadeDir = 0;
 let toasts = [];            // {text, sub, color, t, life}
 function toast(text, sub, color){ toasts = [{text, sub, color, t:0, life:2.2}]; }
-function changeScene(to){ if (fadeDir) return; fadeDir = 1; fadeTo = to; }
+function changeScene(to){ if (to === 'menu2') to = 'menu'; if (fadeDir) return; fadeDir = 1; fadeTo = to; }
 
 // ---------- MENU ----------
 const MENU = {
@@ -685,7 +685,7 @@ function gameUp(x, y){
     toast('Молодец!', def.type==='land' ? 'Едет по дороге!' : def.type==='air' ? 'Летит по небу!' : 'Плывёт по воде!', '#7dff6b');
     const verb = def.type==='land' ? 'едет по дороге' : def.type==='air' ? 'летит по небу' : 'плывёт по воде';
     say('Молодец! ' + def.name + ' ' + verb + '!');
-    setTimeout(() => { if (def.type==='land'){ SFX.car(); setTimeout(SFX.horn, 900); } else if (def.type==='air'){ def.heli ? SFX.heli() : SFX.plane(); } else SFX.ship(); }, 350);
+    setTimeout(() => { if (def.type==='land' && /Полиц/.test(def.name)){ SFX.siren(); } else if (def.type==='land' && /Монстр/.test(def.name)){ SFX.roar2 ? SFX.roar2() : SFX.car(); } else if (def.type==='land'){ SFX.car(); setTimeout(SFX.horn, 900); } else if (def.type==='air'){ def.heli ? SFX.heli() : SFX.plane(); } else SFX.ship(); }, 350);
   } else {
     const where = def.type==='land' ? 'ездит по дороге' : def.type==='air' ? 'летает в небе' : 'плавает по воде';
     const kind = def.type==='land' ? (def.g==='f'?'Машина':def.name) : def.name;
@@ -735,7 +735,7 @@ function resultsTap(x, y){
 
 function updResults(dt){
   if (!R) return;
-  const r = R; r.t += dt;
+  const r = R; r.t += dt; resultsSticker(r);
   const want = Math.min(r.stars, Math.floor((r.t - 0.6) / 0.45) + 1);
   if (r.t > 0.6 && want > r.shown){ r.shown = want; SFX.star(); burstStars(W/2 + (r.shown-2)*Math.min(W*0.13,150), H*0.42, 16); }
 }
@@ -919,6 +919,7 @@ function drawResults(){
     roundRect(b.x, b.y, b.w, b.h, b.h/2); ctx.fill(); ctx.shadowColor='transparent'; ctx.stroke(); ctx.restore();
     outlined(b.label, b.x + b.w/2, b.y + b.h/2 + 2, Math.round(Math.min(b.h*0.38, b.w*1.75/Math.max(8, b.label.length))), '#fff', 'rgba(0,0,0,0.35)');
   }
+  drawResultsSticker(x, y, pw, ph);
 }
 
 // ---------- PUPPIES ----------
@@ -1595,7 +1596,7 @@ function finishDino(){
     if (sh.lab[i]){ if (src[j+3]){ d[j]=src[j]; d[j+1]=src[j+1]; d[j+2]=src[j+2]; } else { d[j]=255; d[j+1]=255; d[j+2]=255; } d[j+3]=255; }
   }
   x.putImageData(id, 0, 0); x.drawImage(IMG['dino_' + DG.def.k + '_line'], 0, 0);
-  DG.sprite = c;
+  DG.sprite = c; savePaintedDino(c, DG.def.name);
   const r = paperRect();
   DG.sx = r.x + r.w/2; DG.sy = r.y + r.h; DG.sw = r.w; DG.shh = r.h; DG.flip = 1;
   SFX.win(); confetti(70);
@@ -1913,6 +1914,7 @@ function updBuild(dt){
   while (BG.milesHit < MILES.length && hgt >= MILES[BG.milesHit].h && BG.mode === 'build'){
     const m = MILES[BG.milesHit]; BG.milesHit++; BG.stars++;
     SFX.bell(); confetti(50); BG.boy = 'happy'; BG.boyT = 0; say(m.say, 300);
+    if (BG.milesHit === MILES.length) stickerPopup(onGameFinished('build'));
     toast(m.e + ' Ура!', '', '#ffe14f');
   }
   // wobble / falling off
@@ -2169,10 +2171,11 @@ const MOUTH = {x:1040, y:610};
 const THINK = {x:1488, y:360, w:390};
 const SDAV = {x:330, y:630, h:350};
 const SHOME = {x:150, y:145, r:95}, SSOUND = {x:2430, y:140, r:95};
-const FEED_GOAL = 5;
+let FEED_GOAL = 5;
 let SG = null;
 
 function newSpace(){
+  FEED_GOAL = 4 + Math.min(lvl('space'), 3);
   SG = {items:[], fed:0, want:null, last:null, spawnT:0, sinceWant:9, mon:'idle', monT:9, hue:0, hueT:0, blinkT:2,
         dav:'wave', davT:9, drag:null, win:false, winT:0, phaseT:0};
   R = null;
@@ -2404,6 +2407,8 @@ const RHOOPS = [{x:2675, y:455}, {x:2990, y:320}];
 const RDAV = {x0:201, y0:857, x1:571, y1:1390};
 let RS = null, RPATH = null;
 let raceBest = 0; try { raceBest = +(localStorage.getItem('md_race_best') || 0); } catch(e){}
+const RLOCK = [0, 0, 0, 100, 180, 260, 340, 420, 480, 540];
+function carLocked(i){ return raceBest < RLOCK[i]; }
 
 function buildRacePath(){
   const pts = [];
@@ -2471,7 +2476,7 @@ function raceDown(x, y){
   if (RS.garage){
     const g = garageLayout();
     for (let i=0;i<g.cells.length;i++){ const c = g.cells[i];
-      if (x > c.x && x < c.x + c.w && y > c.y && y < c.y + c.h){ RS.carIdx = i; RS.car = RCARS[i]; RS.garage = false; SFX.pop(); say(RS.car.n + '!'); burstStars(x, y, 14); return; } }
+      if (x > c.x && x < c.x + c.w && y > c.y && y < c.y + c.h){ if (carLocked(i)){ SFX.oops(); say('Пролети ' + RLOCK[i] + ' метров, и эта машинка откроется!'); return; } RS.carIdx = i; RS.car = RCARS[i]; RS.garage = false; SFX.pop(); say(RS.car.n + '!'); burstStars(x, y, 14); return; } }
     RS.garage = false; SFX.click(); return;
   }
   if (RS.state === 'done'){
@@ -2522,7 +2527,7 @@ function finishRun(fail){
     SFX.oops(); say('Ой! Не хватило силы! Держи кнопку ПУСК подольше!');
   } else if (m > raceBest){
     raceBest = m; try { localStorage.setItem('md_race_best', m); } catch(e){}
-    RS.stars++; RS.record = true;
+    RS.stars++; RS.record = true; const unl = RLOCK.filter(v => v > 0 && v <= m && v > (RS.prevBest || 0)).length; RS.prevBest = m; if (unl){ setTimeout(() => { toast('🚗 Новая машинка!', 'Загляни в гараж', '#7dff6b'); say('Новая машинка в гараже!'); }, 2600); } stickerPopup(onGameFinished('race'));
     RS.msg = {big: m + ' м!', sub:'НОВЫЙ РЕКОРД!', col:'#ffe14f'}; RS.dav = 'trophy'; RS.davT = 0;
     SFX.win(); setTimeout(SFX.clap, 400); confetti(160);
     for (let i=0;i<5;i++) setTimeout(() => burstStars(W*(0.2 + Math.random()*0.6), H*(0.2 + Math.random()*0.3), 26), i*300);
@@ -2729,7 +2734,9 @@ function drawRace(){
       ctx.save(); ctx.fillStyle = sel ? '#fff59a' : 'rgba(255,255,255,0.88)'; ctx.strokeStyle = sel ? '#ff8a00' : '#ffffff'; ctx.lineWidth = sel ? 6 : 3;
       roundRect(c.x, c.y, c.w, c.h, 18); ctx.fill(); ctx.stroke();
       const im = IMG[RCARS[i].k], sc = Math.min(c.w*0.88/im.width, c.h*0.8/im.height), bob = sel ? Math.sin(T*6)*3 : 0;
+      if (carLocked(i)) ctx.globalAlpha = 0.28;
       ctx.drawImage(im, c.x + c.w/2 - im.width*sc/2, c.y + c.h/2 - im.height*sc/2 + bob, im.width*sc, im.height*sc); ctx.restore();
+      if (carLocked(i)){ ctx.save(); ctx.font = `${Math.round(c.h*0.32)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🔒', c.x + c.w/2, c.y + c.h*0.42); ctx.restore(); outlined(RLOCK[i] + ' м', c.x + c.w/2, c.y + c.h*0.82, Math.round(c.h*0.16), '#fff', '#0b2a6a'); }
     });
   }
   if (!soundOn) drawMuteX(px(HOME.x), py(HOME.y));
@@ -2747,15 +2754,19 @@ const MSOUND = {x:2462, y:105, r:78};
 let MG = null;
 
 function newMemory(){
+  const L = lvl('memory'), n = [3, 6, 10][Math.min(L, 2)], cols = [3, 4, 5][Math.min(L, 2)], rows = Math.ceil(n*2/cols);
+  const pick = MCARDS.map((c, i) => i).sort(() => Math.random() - 0.5).slice(0, n);
   const deck = [];
-  MCARDS.forEach((c, i) => { deck.push(i); deck.push(i); });
+  pick.forEach(i => { deck.push(i); deck.push(i); });
   for (let i = deck.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
-  MG = {cards: deck.map((id, i) => ({id, col:i % 5, row:Math.floor(i/5), flip:0, target:0, matched:false, bounce:0, deal:i*0.04, alpha:1})),
+  const sc = n === 3 ? 1.25 : n === 6 ? 1.08 : 1, sx = 235*sc, sy = 232*sc;
+  MG = {n, sc, cx: Array.from({length:cols}, (_, i) => 1288 + (i - (cols - 1)/2)*sx), cy: Array.from({length:rows}, (_, i) => 845 + (i - (rows - 1)/2)*sy),
+        cards: deck.map((id, i) => ({id, col:i % cols, row:Math.floor(i/cols), flip:0, target:0, matched:false, bounce:0, deal:i*0.04, alpha:1})),
         open:[], busy:false, found:0, tries:0, dav:'idle', davT:9, idle:0, fws:[], win:false, winT:0, t:0};
   R = null;
   say('Тренировка памяти! Найди одинаковые картинки!', 600);
 }
-function mCardRect(c){ return {x: px(MCOLS[c.col] - MCELL.w/2), y: py(MROWS[c.row] - MCELL.h/2), w: px(MCELL.w), h: py(MCELL.h)}; }
+function mCardRect(c){ const w = MCELL.w*MG.sc, h = MCELL.h*MG.sc; return {x: px(MG.cx[c.col] - w/2), y: py(MG.cy[c.row] - h/2), w: px(w), h: py(h)}; }
 function memoryDown(x, y){
   if (!MG) return;
   if (R){ resultsTap(x, y); return; }
@@ -2786,7 +2797,7 @@ function checkPair(){
     const pr = ['Молодец!', 'Отлично!', 'Супер!', 'Ура, пара!'][Math.floor(Math.random()*4)];
     toast(pr, MCARDS[a.id].n, '#7dff6b');
     MG.open = []; MG.busy = false;
-    if (MG.found >= MCARDS.length){ MG.win = true; MG.winT = 0; setTimeout(winMemory, 900); say(pr + ' Все пары найдены!'); }
+    if (MG.found >= MG.n){ MG.win = true; MG.winT = 0; setTimeout(winMemory, 900); say(pr + ' Все пары найдены!'); }
     else say(pr + ' ' + MCARDS[a.id].n + '!');
   } else {
     MG.dav = 'think'; MG.davT = 0;
@@ -2806,7 +2817,7 @@ function winMemory(){
   setTimeout(() => {
     if (!MG || scene !== 'memory') return;
     const stars = MG.tries <= 16 ? 3 : MG.tries <= 24 ? 2 : 1;
-    R = {t:0, stars:3, shown:0, title:'МОЛОДЕЦ!', line:'Найдены все 10 пар! Попыток: ' + MG.tries, again(){ newMemory(); playSong('memory'); }};
+    R = {t:0, stars:3, shown:0, title:'МОЛОДЕЦ!', line:'Найдены все пары: ' + MG.n + '! Попыток: ' + MG.tries, again(){ newMemory(); playSong('memory'); }};
   }, 3600);
 }
 function updMemory(dt){
@@ -2841,7 +2852,7 @@ function drawMemCard(c){
 function drawMemory(){
   ctx.drawImage(IMG.bgmem, 0, 0, W, H);
   // found counter on the wooden plate
-  outlined('НАЙДЕНО: ' + MG.found + '/' + MCARDS.length, px(1288), py(308), Math.round(py(58)), '#fff4d6', '#5a3410');
+  outlined('НАЙДЕНО: ' + MG.found + '/' + MG.n, px(1288), py(308), Math.round(py(58)), '#fff4d6', '#5a3410');
   for (const c of MG.cards) drawMemCard(c);
   // David
   const im = IMG.m_david, x0 = px(MDAV.x0), y0 = py(MDAV.y0), w = px(MDAV.x1 - MDAV.x0), h = py(MDAV.y1 - MDAV.y0);
@@ -2865,7 +2876,7 @@ function drawMemory(){
   if (MG.win && !R){ const k = Math.min(1, MG.winT/0.5); MG.winT += 1/60;
     ctx.save(); ctx.translate(W/2, H*0.5); ctx.scale(easeOutBack(k)*(1 + Math.sin(T*5)*0.04), easeOutBack(k)*(1 + Math.sin(T*5)*0.04));
     outlined('МОЛОДЕЦ!', 0, 0, Math.round(H*0.17), '#ffe14f', '#c2185b'); ctx.restore(); }
-  drawHud(MG.found, MCARDS.length, null);
+  drawHud(MG.found, MG.n, null);
   if (!soundOn){ drawMuteX(px(HOME.x), py(HOME.y)); drawMuteX(px(MSOUND.x), py(MSOUND.y)); }
   if (R){ drawResults(); drawParts(); }
 }
@@ -3015,7 +3026,7 @@ function cwGoShiny(){
   CW.dav = 'jump'; CW.davT = 0; CW.hint = 'done'; CW.tool = null; stopLoop();
   SFX.win(); setTimeout(SFX.clap, 300);
   const r = cwRect(); for (let i=0;i<4;i++) setTimeout(() => burstStars(r.x + Math.random()*r.w, r.y + Math.random()*r.h, 16), i*180);
-  say('Ура! Машина чистая и блестит! Можешь добавить блеск и наклейки. А потом нажми ГОТОВО!', 200);
+  say('Ура! Машина чистая и блестит! Можешь перекрасить её, добавить блеск и наклейки. А потом нажми ГОТОВО!', 200);
 }
 function cwLeave(){
   const c = CW.car; c.stage = 'leave'; c.t = 0; CW.tool = null; CW.panel = false; CW.washed++;
@@ -3027,6 +3038,7 @@ function washDown(x, y){
   if (!CW) return;
   if (R){ resultsTap(x, y); return; }
   if (nTopTap(x, y)) return;
+  if (cwPaintTap(x, y)) return;
   const c = CW.car;
   if (CW.panel){
     const P = cwPanel();
@@ -3117,7 +3129,7 @@ function drawWashCar(){
   if (c.stage === 'shiny' && c.t < 0.5) bob = -Math.sin(c.t/0.5*Math.PI)*py(30);
   ctx.save(); ctx.globalAlpha = 0.28; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(r.x + r.w/2, r.y + r.h - py(4), r.w*0.46, py(18), 0, 0, 7); ctx.fill(); ctx.restore();
   ctx.save(); ctx.translate(r.x, r.y + bob);
-  ctx.drawImage(im, 0, 0, r.w, r.h);
+  ctx.drawImage(cwPainted(c.def.k, c.paint), 0, 0, r.w, r.h);
   if (c.stage === 'shiny' || c.stage === 'leave'){
     CW_SHEEN.width = CW_LW; CW_SHEEN.height = c.LH; const sx = CW_SHEEN.getContext('2d');
     sx.drawImage(c.mask, 0, 0); sx.globalCompositeOperation = 'source-in';
@@ -3190,6 +3202,7 @@ function drawWash(){
     P.items.forEach((b, i) => { ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = b.r*0.1; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
       drawSticker(CW_STICKERS[i], b.x, b.y, b.r*1.35*(1 + Math.sin(T*4 + i)*0.05), 0); });
   }
+  drawCwPaints();
   nBar(CW.washed/CW_PER_ROUND);
   if (R){ drawResults(); drawParts(); }
 }
@@ -3207,7 +3220,7 @@ const FR_ANIMALS = [
   {k:'fr_squirrel', n:'Белочка', cry:'Помогите! Я боюсь!', w:150},
 ];
 const FR_PERCH = [{x:1330, y:722}, {x:1600, y:722}, {x:770, y:648}];
-const FR_LAND = [{x:1560, y:1360}, {x:1780, y:1360}];
+const FR_LAND = [{x:1560, y:1360}, {x:1780, y:1360}, {x:1990, y:1360}];
 const FR_DAV = {x:330, bottom:1400, h:430}, FR_NOZ = [0.84, 0.47];
 const FR_TRAMP = {y:1140, w:390, catchY:1185};
 const FR_GRAV = 700, FR_TOTAL = 5;
@@ -3215,11 +3228,11 @@ let FG = null;
 
 function newFire(){
   const pool = FR_SPOTS_FIRE.slice().sort(() => Math.random() - 0.5);
-  const fires = [pool.find(f => f.t === 'roof')].concat(pool.filter(f => f.t === 'win').slice(0, 2)).map(f => Object.assign({hp:1, hit:0, dead:false, dt:0, ph:Math.random()*6}, f));
-  const animals = FR_ANIMALS.slice().sort(() => Math.random() - 0.5).slice(0, 2);
+  const fires = [pool.find(f => f.t === 'roof')].concat(pool.filter(f => f.t === 'win').slice(0, lvl('fire') >= 2 ? 3 : 2)).map(f => Object.assign({hp:1, hit:0, dead:false, dt:0, ph:Math.random()*6}, f));
+  const animals = FR_ANIMALS.slice().sort(() => Math.random() - 0.5).slice(0, lvl('fire') >= 1 ? 3 : 2);
   const perches = FR_PERCH.slice().sort(() => Math.random() - 0.5);
   FG = {phase:'fire', fires, queue: animals.map((d, i) => ({def:d, perch:perches[i]})), saved:0, aim:null, hold:false, stream:0,
-        an:null, landed:[], tramp:{x:1000, tx:1000, sq:0}, dav:'hose', davT:9, t:0, steamT:0, hintT:0, sirenT:0};
+        an:null, landed:[], tramp:{x:1000, tx:1000, sq:0}, dav:'hose', davT:9, t:0, steamT:0, hintT:0, sirenT:0, total: fires.length + animals.length};
   R = null;
   SFX.siren(); say('Пожарная тревога! Зажми палец и туши огонь водой!', 900);
 }
@@ -3247,7 +3260,7 @@ function frWin(){
   SFX.siren(); setTimeout(SFX.win, 900); setTimeout(SFX.clap, 1200); confetti(160);
   for (let i=0;i<7;i++) setTimeout(() => { if (FG) { FG.fws = FG.fws || []; FG.fws.push({x:W*(0.2 + Math.random()*0.6), y:H*(0.12 + Math.random()*0.35), t:0}); SFX.star(); } }, 500 + i*350);
   say('Ура! Огонь потушен, все зверята спасены! Ты настоящий пожарный!', 300);
-  setTimeout(() => { if (FG && scene === 'fire') R = {t:0, stars:3, shown:0, title:'Все спасены!', line:'Спасено: ' + FR_TOTAL + ' из ' + FR_TOTAL, home:'menu2', again(){ newFire(); playSong('fire'); }}; }, 4500);
+  setTimeout(() => { if (FG && scene === 'fire') R = {t:0, stars:3, shown:0, title:'Все спасены!', line:'Спасено: ' + FG.total + ' из ' + FG.total, home:'menu2', again(){ newFire(); playSong('fire'); }}; }, 4500);
 }
 function updFire(dt){
   if (!FG) return;
@@ -3375,13 +3388,13 @@ function drawFire(){
   drawParts();
   if (FG.fws) for (const f of FG.fws){ const k = f.t/1.4, im = IMG.m_fw, s = py(380)*(0.3 + k*0.9); ctx.save(); ctx.globalAlpha = 1 - k*k; ctx.drawImage(im, f.x - s/2, f.y - s/2, s, s*im.height/im.width); ctx.restore(); }
   // counter on the sign
-  outlined('СПАСЕНО: ' + FG.saved + '/' + FR_TOTAL, px(1288), py(404), Math.round(py(58)), '#5a3410', '#fff3d6');
+  outlined('СПАСЕНО: ' + FG.saved + '/' + FG.total, px(1288), py(404), Math.round(py(58)), '#5a3410', '#fff3d6');
   if (FG.phase === 'fire' && FG.t > 4 && FG.saved === 0 && !FG.hold){
     const f = FG.fires.find(q => !q.dead); if (f){ const [nx, ny] = frNozzle(), k = (T*0.6) % 1, e = easeInOut(Math.min(1, k*1.25));
       ctx.save(); ctx.globalAlpha = k < 0.85 ? 0.9 : (1 - k)*6; ctx.font = `${Math.round(H*0.1)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       ctx.fillText('👆', px(lerp(nx + 200, f.x, e)), py(lerp(ny, f.y, e))); ctx.restore(); }
   }
-  nBar(FG.saved/FR_TOTAL);
+  nBar(FG.saved/FG.total);
   if (R){ drawResults(); drawParts(); }
 }
 
@@ -3403,7 +3416,7 @@ let FI = null;
 function fiTip(){ const im = IMG.fid_sit, h = FI_DAV.h, w = h*im.width/im.height; return [FI_DAV.left + w*0.985, FI_DAV.bottom - h + h*0.255 + FI.bob]; }
 function newFish(){
   FI = {items:[], caught:0, trash:0, hold:false, mag:{y:FI_REST, item:null, state:'idle'}, show:null, dav:'sit', davT:9, t:0, bob:0, tickT:0,
-        spawnT:0, chestDone:false, jumpers:[], win:false, hintT:0};
+        spawnT:0, chestDone:false, jumpers:[], win:false, hintT:0, goal: 4 + Math.min(lvl('fish'), 4)};
   R = null;
   for (let i=0;i<4;i++) fiSpawn(true);
   say('Магнитная рыбалка! Держи палец на экране, и магнит опустится в воду!', 600);
@@ -3431,8 +3444,10 @@ function fiRing(it){
 function fiMagnetPt(){ const [tx] = fiTip(); return [tx - 8, FI.mag.y + 118]; }
 function fishDown(x, y){
   if (!FI) return;
+  if (AQ.open){ if (AQ.t > 0.4){ AQ.open = false; SFX.click(); } return; }
   if (R){ resultsTap(x, y); return; }
   if (nTopTap(x, y)) return;
+  if (dist(x, y, px(AQ_BTN.x), py(AQ_BTN.y)) < Math.min(px(AQ_BTN.r), py(AQ_BTN.r))*1.2){ aqOpen(); return; }
   if (x < px(1100) && y > py(250) && y < py(620) && x > px(560)){ FI.dav = 'wave'; FI.davT = 0; SFX.jump(); say('Привет! Помоги мне поймать рыбку!'); return; }
   FI.hold = true; FI.hintT = 99;
 }
@@ -3445,8 +3460,8 @@ function fiCatch(it){
 function fiFinishShow(){
   const s = FI.show, d = s.item.def; FI.show = null;
   if (d.trash){ FI.trash++; SFX.thud2(0.6); }
-  else { FI.caught++; SFX.star(); burstStars(px(s.tx), py(s.ty), 14); }
-  if (FI.caught >= FI_GOAL && !FI.win) fiWin();
+  else { FI.caught++; aqAdd(d.k); SFX.star(); burstStars(px(s.tx), py(s.ty), 14); }
+  if (FI.caught >= FI.goal && !FI.win) fiWin();
 }
 function fiWin(){
   FI.win = true; FI.dav = 'wave'; FI.davT = -4;
@@ -3455,7 +3470,7 @@ function fiWin(){
   for (let i=0;i<8;i++) setTimeout(() => { if (!FI) return; const x = 300 + Math.random()*2000; FI.jumpers.push({k:kinds[i % 3], x, y:FI_SURF + 40, vx:(Math.random() - 0.5)*300, vy:-900 - Math.random()*300, rot:0, t:0}); SFX.splash(); }, i*380);
   for (let i=0;i<40;i++) setTimeout(() => { if (FI) addPart({x:Math.random()*W, y:H, vx:(Math.random() - 0.5)*40, vy:-200 - Math.random()*200, life:3, r:py(35 + Math.random()*30), kind:'img', img:'fi_bubbles'}); }, i*80);
   say('Ура! Отличный улов! Ты настоящий рыбак!', 300);
-  setTimeout(() => { if (FI && scene === 'fish') R = {t:0, stars:3, shown:0, title:'Отличный улов!', line:'Поймано: ' + FI_GOAL + (FI.trash ? '  •  мусора убрано: ' + FI.trash : ''), home:'menu2', again(){ newFish(); playSong('fish'); }}; }, 4800);
+  setTimeout(() => { if (FI && scene === 'fish') R = {t:0, stars:3, shown:0, title:'Отличный улов!', line:'Поймано: ' + FI.goal + '  •  в аквариуме: ' + Object.values(SAVE.fish).reduce((a, b) => a + b, 0) + (FI.trash ? '  •  мусора убрано: ' + FI.trash : ''), home:'menu2', again(){ newFish(); playSong('fish'); }}; }, 4800);
 }
 function updFish(dt){
   if (!FI) return;
@@ -3551,8 +3566,10 @@ function drawFish(){
   // hint
   if (FI.hintT < 8 && FI.caught === 0 && m.state === 'idle'){ ctx.save(); ctx.globalAlpha = 0.9; ctx.font = `${Math.round(H*0.1)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     ctx.fillText('👆', px(1500), py(780) + Math.sin(T*4)*py(15)); outlined('Держи палец!', px(1500), py(740), Math.round(py(64)), '#ffffff', '#1d3c8a'); ctx.restore(); }
-  outlined('ПОЙМАНО: ' + Math.min(FI.caught, FI_GOAL) + '/' + FI_GOAL, px(1288), py(404), Math.round(py(58)), '#5a3410', '#fff3d6');
-  nBar(FI.caught/FI_GOAL);
+  outlined('ПОЙМАНО: ' + Math.min(FI.caught, FI.goal) + '/' + FI.goal, px(1288), py(404), Math.round(py(58)), '#5a3410', '#fff3d6');
+  nBar(FI.caught/FI.goal);
+  if (!R) drawAqBtn();
+  drawAquarium(FRAME_DT);
   if (R){ drawResults(); drawParts(); }
 }
 
@@ -3627,6 +3644,7 @@ const CL_DISHES = [
   {d:'cl_mug_d',   c:'cl_mug_c',   w:250, n:'чашку'},
   {d:'cl_bowl_d',  c:'cl_bowl_c',  w:310, n:'миску'},
   {d:'cl_plate_d', c:'cl_plate_c', w:390, n:'тарелку'},
+  {d:'cl_mug_d',   c:'cl_mug_c',   w:250, n:'чашку'},
 ];
 const CL_SPOT = {x:800, b:940}, CL_TAP = {x:1357, b:938}, CL_STREAM = {x:1357, y0:706}, CL_RACK = {x:1930, b:948, h:250};
 const CL_SPONGE_REST = {x:1650, b:962};
@@ -3646,7 +3664,8 @@ function clSetup(n){
   CL.stage = n; CL.t = 0; CL.idle = 0; CL.done = false; CL.doneT = 0; stopLoop();
   if (n === 1){
     CL.dav = 'cld_vac'; CL.items = []; let tries = 0;
-    while (CL.items.length < 14 && tries++ < 4000){
+    const nDeb = Math.min(20, 10 + 2*lvl('clean'));
+    while (CL.items.length < nDeb && tries++ < 4000){
       const a = Math.random()*Math.PI*2, rr = Math.sqrt(Math.random())*0.9;
       const x = CL_RUG.cx + Math.cos(a)*CL_RUG.rx*rr, y = CL_RUG.cy + Math.sin(a)*CL_RUG.ry*rr;
       if (CL.items.some(o => Math.hypot(o.x - x, (o.y - y)*2.4) < (tries < 2500 ? 190 : 150))) continue;
@@ -3657,8 +3676,9 @@ function clSetup(n){
   } else if (n === 2){
     CL.dav = 'cld_mop'; CL.phase = 'soap'; CL.dirt = clCanvas(CL_LW, CL_LH); CL.foam = clCanvas(CL_LW, CL_LH); CL.shines = []; CL.lastStamp = null;
     const dc = CL.dirt.getContext('2d');
-    const spots = [['cl_foot', 880, 1110, 0.3], ['cl_puddle', 1290, 1050, 0], ['cl_foot', 1700, 1080, -0.4], ['cl_puddle', 760, 1330, 0],
+    const allSpots = [['cl_foot', 880, 1110, 0.3], ['cl_puddle', 1290, 1050, 0], ['cl_foot', 1700, 1080, -0.4], ['cl_puddle', 760, 1330, 0],
                    ['cl_foot', 1180, 1300, 0.6], ['cl_puddle', 1620, 1320, 0], ['cl_foot', 2000, 1260, -0.2]];
+    const spots = allSpots.slice(0, Math.min(7, 4 + lvl('clean')));
     for (const [k, x0, y0, r0] of spots){
       const im = IMG[k], x = x0 + clRnd(-50, 50), y = y0 + clRnd(-25, 25), s = (k === 'cl_foot' ? 300 : 330)*(0.7 + (y - 1000)/440*0.5), h = s*im.height/im.width;
       dc.save(); dc.translate(x*CL_LS, y*CL_LS); dc.rotate(r0 + clRnd(-0.2, 0.2)); dc.scale(Math.random() < 0.5 ? -1 : 1, 0.82);
@@ -3670,7 +3690,7 @@ function clSetup(n){
     CL.tool = {x:2230, y:1330, rot:0};
     say('Теперь помоем пол. Сначала намыль всю грязь губкой!', 300);
   } else if (n === 3){
-    CL.dav = 'cld_dish'; CL.di = 0; CL.rack = []; CL.dish = null; CL.water = 0; CL.drag = null; CL.tool = {x:CL_SPONGE_REST.x, y:CL_SPONGE_REST.b - 55, rot:0};
+    CL.dav = 'cld_dish'; CL.ndish = Math.min(CL_DISHES.length, 3 + Math.min(lvl('clean'), 2)); CL.di = 0; CL.rack = []; CL.dish = null; CL.water = 0; CL.drag = null; CL.tool = {x:CL_SPONGE_REST.x, y:CL_SPONGE_REST.b - 55, rot:0};
     clNextDish();
     say('Осталось помыть посуду! Потри тарелку губкой!', 300);
   }
@@ -3866,7 +3886,7 @@ function clUpd3(dt, p){
       else {
         CL.rack.push(d.def); SFX.dzin(); burstStars(px(CL_RACK.x), py(CL_RACK.b - 150), 14);
         CL.di++; CL.dish = null;
-        if (CL.di >= CL_DISHES.length){ CL.done = true; CL.doneT = 0; clStar('Вся посуда чистая! Третья звёздочка!'); }
+        if (CL.di >= CL.ndish){ CL.done = true; CL.doneT = 0; clStar('Вся посуда чистая! Третья звёздочка!'); }
         else { setTimeout(() => { if (CL && CL.stage === 3 && !CL.dish) clNextDish(); }, 500); if (CL.di === 1) say('Молодец! Следующая!'); }
         return;
       }
@@ -4024,6 +4044,524 @@ function clDrawFinal(){
   outlined('ВСЁ ЧИСТО!', px(1290), py(420) + Math.sin(T*3)*py(10), Math.round(py(150)*easeOutBack(k)), '#fff59a', '#2b6e9e');
 }
 
+// ================= MIR DAVIDA 2.0: galaxies, stickers, gifts, voice =================
+// ---------- save ----------
+const SAVE_KEY = 'mirDavidaSave';
+let SAVE = {stickers:[], lvl:{}, giftDay:'', fish:{}, dinos:[], plays:0};
+try { Object.assign(SAVE, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch(e){}
+function saveGame(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch(e){ try { SAVE.dinos = SAVE.dinos.slice(-4); localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch(_){} } }
+function lvl(s){ return SAVE.lvl[s] || 0; }
+function todayStr(){ const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+
+// ---------- voice (ElevenLabs mp3, fallback to browser voice) ----------
+const VOICE_LINES = {'Привет, Давид! Куда полетим?':'v_hello', 'Галактика Машинок!':'v_cars', 'Галактика Чудес!':'v_wonders', 'Молодец!':'v_good',
+  'Супер!':'v_super', 'Ура!':'v_hooray', 'Отлично!':'v_great', 'Ой! Попробуй ещё!':'v_oops', 'Новая наклейка!':'v_sticker', 'Подарок для Давида!':'v_gift',
+  'Мои наклейки!':'v_album', 'Ура! Победа!':'v_win', 'Транспорт!':'v_game', 'Гонки!':'v_race', 'Автомойка!':'v_wash', 'Стройка!':'v_build',
+  'Пожарные!':'v_fire', 'Щенки!':'v_pups', 'Слова!':'v_words', 'Динозавры!':'v_dino', 'Космос!':'v_space', 'Память!':'v_memory', 'Рыбалка!':'v_fish', 'Чистота!':'v_clean'};
+const VOICE_SRC = {};
+const VOICE_AU = {};
+function voiceClip(text){
+  const k = VOICE_LINES[text]; if (!k || !VOICE_SRC[k]) return null;
+  if (!VOICE_AU[k]){ const a = new Audio(VOICE_SRC[k]); a.preload = 'auto'; VOICE_AU[k] = a; }
+  return VOICE_AU[k];
+}
+const _sayTTS = say;
+say = function(text, delay=0){
+  const a = voiceClip(text);
+  if (!a){ _sayTTS(text, delay); return; }
+  if (!soundOn) return;
+  setTimeout(() => {
+    if (!soundOn) return;
+    try { window.speechSynthesis && speechSynthesis.cancel(); } catch(e){}
+    try {
+      for (const o of Object.values(VOICE_AU)) if (o !== a && !o.paused){ o.pause(); }
+      a.currentTime = 0; a.volume = 1;
+      if (musicGain) musicGain.gain.setTargetAtTime(0.05, AC.currentTime, 0.08);
+      a.onended = () => { if (musicGain) musicGain.gain.setTargetAtTime(0.16, AC.currentTime, 0.3); };
+      const p = a.play(); if (p && p.catch) p.catch(() => _sayTTS(text, 0));
+    } catch(e){ _sayTTS(text, 0); }
+  }, delay);
+};
+
+// ---------- stickers ----------
+const STICKERS = {
+  game:   [['car_02','Полицейская машина'], ['tr_30','Вертолёт'], ['tr_00','Парусник'], ['tr_20','Истребитель'], ['car_22','Монстр-трак']],
+  race:   [['rc_orange','Огненный суперкар'], ['rc_monster','Монстр-трак'], ['rc_police','Полицейская машина'], ['rc_silver','Серебряная стрела'], ['rc_trophy','Золотой кубок']],
+  wash:   [['cw_red','Гоночная машина'], ['cw_jeep','Джип'], ['cw_police','Полицейская машина'], ['cw_bubbles','Мыльные пузыри']],
+  build:  [['b_lego','Кирпичик'], ['b_window','Окошко'], ['b_door','Дверь'], ['e:🚀','Ракета']],
+  fire:   [['fr_cathappy','Котик'], ['fr_dog','Щенок'], ['fr_squirrel','Белочка'], ['frd_wave','Давид-пожарный']],
+  pups:   [['pup_chase','Гонщик'], ['pup_marshall','Маршал'], ['pup_skye','Скай'], ['pup_rubble','Крепыш'], ['pup_rocky','Рокки'], ['pup_zuma','Зума']],
+  words:  [['e:🦁','Лев'], ['e:🐘','Слон'], ['e:🐳','Кит'], ['e:🍄','Гриб'], ['e:🎈','Шарик']],
+  space:  [['s_idle','Монстрик Гламп'], ['f_donut','Пончик'], ['f_cupcake','Кекс'], ['f_star','Звёздное печенье'], ['s_dwave','Давид-космонавт']],
+  memory: [['m_heli','Вертолёт'], ['m_fire','Пожарная машина'], ['m_dozer','Бульдозер'], ['m_garbage','Мусоровоз'], ['m_police','Полицейская машина']],
+  fish:   [['fi_clown','Рыбка-клоун'], ['fi_puffer','Рыба-ёж'], ['fi_blue','Голубая рыбка'], ['fi_crab','Крабик'], ['fi_octo','Осьминожка'], ['fi_chest','Сундук']],
+  clean:  [['cl_vac','Пылесос'], ['cl_bucket','Ведёрко'], ['cl_bubbles','Пузыри'], ['cld_jump','Давид-чистюля']],
+};
+const ALBUM_PAGES = [
+  {title:'Галактика Машинок', ids:['game', 'race', 'wash', 'build', 'fire']},
+  {title:'Галактика Чудес', ids:['pups', 'words', 'space', 'memory', 'fish', 'clean']},
+  {title:'Мои динозавры', dinos:true},
+];
+function stId(scene, i){ return scene + ':' + i; }
+function stDef(id){ const [s, i] = id.split(':'); const d = STICKERS[s] && STICKERS[s][+i]; return d ? {id, scene:s, k:d[0], n:d[1]} : null; }
+function hasSticker(id){ return SAVE.stickers.includes(id); }
+function awardSticker(scene, any){
+  let pool = [];
+  const scenes = any ? Object.keys(STICKERS) : [scene];
+  for (const s of scenes) (STICKERS[s] || []).forEach((d, i) => { if (!hasSticker(stId(s, i))) pool.push(stId(s, i)); });
+  if (!pool.length && !any) return awardSticker(scene, true);
+  if (!pool.length) return null;
+  const id = pool[Math.floor(Math.random()*pool.length)];
+  SAVE.stickers.push(id); saveGame(); return stDef(id);
+}
+function stickerTotal(){ return Object.values(STICKERS).reduce((a, l) => a + l.length, 0); }
+function drawStickerImg(k, cx, cy, size, rot=0){
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+  if (k.startsWith('e:')){ ctx.font = `${Math.round(size*0.8)}px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(k.slice(2), 0, size*0.05); }
+  else { const im = IMG[k]; if (im && im.width){ const s = Math.min(size/im.width, size/im.height); ctx.drawImage(im, -im.width*s/2, -im.height*s/2, im.width*s, im.height*s); } }
+  ctx.restore();
+}
+// sticker shown in a round white badge (die-cut look)
+function drawStickerBadge(k, cx, cy, r, rot=0){
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+  ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = r*0.25; ctx.shadowOffsetY = r*0.08;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = r*0.09; ctx.stroke(); ctx.restore();
+  drawStickerImg(k, cx, cy, r*1.5, rot);
+}
+// level up + sticker on every finished game (hooked into results)
+function onGameFinished(sc){
+  SAVE.lvl[sc] = Math.min(5, lvl(sc) + 1); SAVE.plays++;
+  const st = awardSticker(sc); saveGame(); return st;
+}
+// small toast-like sticker popup for games without a results screen (race, build)
+let STPOP = null;
+function stickerPopup(st){ if (!st) return; STPOP = {st, t:0}; setTimeout(() => say('Новая наклейка!'), 900); }
+function drawStickerPopup(dt){
+  if (!STPOP) return; STPOP.t += dt; const t = STPOP.t; if (t > 4){ STPOP = null; return; }
+  const k = t < 0.4 ? easeOutBack(t/0.4) : t > 3.6 ? 1 - (t - 3.6)/0.4 : 1, r = Math.min(W, H)*0.09*k;
+  const cx = W - r*1.6, cy = H*0.32;
+  ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, k));
+  drawStickerBadge(STPOP.st.k, cx, cy, r, Math.sin(T*3)*0.08);
+  outlined('Новая наклейка!', cx, cy + r*1.35, Math.round(r*0.32), '#ffe14f', '#3a1d6e'); ctx.restore();
+}
+
+// ---------- painted dinos ----------
+const DINO_IMGS = [];
+function loadDinoImgs(){ DINO_IMGS.length = 0; for (const d of SAVE.dinos){ const im = new Image(); im.src = d.data; DINO_IMGS.push({im, n:d.n}); } }
+loadDinoImgs();
+function savePaintedDino(canvas, name){
+  try {
+    const c = document.createElement('canvas'), s = 220/Math.max(canvas.width, canvas.height); c.width = Math.round(canvas.width*s); c.height = Math.round(canvas.height*s);
+    c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+    let data = c.toDataURL('image/webp', 0.8); if (!data.startsWith('data:image/webp')) data = c.toDataURL('image/png');
+    SAVE.dinos.push({n:name, data}); SAVE.dinos = SAVE.dinos.slice(-8); saveGame(); loadDinoImgs();
+  } catch(e){}
+}
+
+// ---------- galaxy menu ----------
+const GALAXIES = [
+  {title:'Галактика Машинок', speech:'Галактика Машинок!', tint:'rgba(255,120,40,', planets:[
+    {id:'game',  x:520,  y:610, r:205, name:'ТРАНСПОРТ', c1:'#c8ffd8', c2:'#36c46a', c3:'#136b3a', ring:'#ffd23f', icons:[['car_02',0,0.12,1.15],['tr_30',0.48,-0.48,0.6],['tr_00',-0.5,-0.42,0.5]], sfx:'horn', speech:'Транспорт!'},
+    {id:'race',  x:1290, y:560, r:205, name:'ГОНКИ',     c1:'#ffc4c4', c2:'#ff4b4b', c3:'#a3121b', ring:'#ff9a1c', icons:[['rc_orange',0,0.05,1.35]], sfx:'roar2', speech:'Гонки!', checker:true},
+    {id:'wash',  x:2060, y:610, r:205, name:'АВТОМОЙКА', c1:'#bfefff', c2:'#2a9fe0', c3:'#13508f', ring:'#ffd23f', icons:[['cw_red',0,0.08,1.25],['cw_sponge',-0.55,-0.5,0.45],['cw_bubbles',0.55,-0.5,0.5]], sfx:'splash', speech:'Автомойка!'},
+    {id:'build', x:905,  y:1070, r:200, name:'СТРОЙКА',  c1:'#fff1a8', c2:'#ffb31a', c3:'#b0560b', ring:'#ffffff', icons:[['b_lego',-0.3,0.25,0.62],['b_window',0.32,0.22,0.55],['b_roof',0,-0.3,0.66]], sfx:'horn', speech:'Стройка!'},
+    {id:'fire',  x:1680, y:1070, r:200, name:'ПОЖАРНЫЕ', c1:'#ffd7a8', c2:'#ff6a2a', c3:'#a3170f', ring:'#ffffff', icons:[['fr_flame',-0.42,-0.12,0.75],['frd_wave',0.32,0.02,0.95]], sfx:'siren', speech:'Пожарные!'},
+  ]},
+  {title:'Галактика Чудес', speech:'Галактика Чудес!', tint:'rgba(255,90,220,', planets:[
+    {id:'pups',   x:420,  y:575, r:178, name:'ЩЕНКИ',     c1:'#9fe7ff', c2:'#3aa0e8', c3:'#1f5fb8', ring:'#ffd65a', icons:[['pup_chase',-0.32,0.05,0.72],['pup_skye',0.36,0.05,0.72]], sfx:'bark', speech:'Щенки!'},
+    {id:'words',  x:1000, y:575, r:178, name:'СЛОВА',     c1:'#fff3a6', c2:'#ffb23a', c3:'#e8641c', ring:'#8cffaa', letters:true, sfx:'dzin', speech:'Слова!'},
+    {id:'dino',   x:1580, y:575, r:178, name:'ДИНОЗАВРЫ', c1:'#d6ffb0', c2:'#5fcf3a', c3:'#1f7a2a', ring:'#ffb03a', icons:[['dino_trex_line',0,0.02,1.15]], sfx:'roar', speech:'Динозавры!'},
+    {id:'space',  x:2160, y:575, r:178, name:'КОСМОС',    c1:'#e2ccff', c2:'#8a5cf0', c3:'#3d1d9e', ring:'#5ce1e6', icons:[['s_idle',0,0.06,1.05]], sfx:'giggle', speech:'Космос!'},
+    {id:'memory', x:710,  y:1065, r:178, name:'ПАМЯТЬ',   c1:'#b8fff0', c2:'#22c3a6', c3:'#0f7a72', ring:'#ffd23f', cards:true, sfx:'flip', speech:'Память!'},
+    {id:'fish',   x:1290, y:1065, r:178, name:'РЫБАЛКА',  c1:'#b8fff4', c2:'#1fb3c9', c3:'#0a5a8a', ring:'#ff9a2e', icons:[['fi_boat',0,-0.15,1.2],['fi_clown',-0.35,0.45,0.55],['fi_puffer',0.38,0.45,0.5]], sfx:'splash', speech:'Рыбалка!'},
+    {id:'clean',  x:1870, y:1065, r:178, name:'ЧИСТОТА',  c1:'#f2fdff', c2:'#6fd0ff', c3:'#2f6fc6', ring:'#ff9df0', icons:[['cl_bucket',-0.12,0.08,0.95],['cl_sponge',-0.55,-0.5,0.5],['cl_bubbles',0.5,-0.45,0.5]], sfx:'bubble', speech:'Чистота!'},
+  ]},
+];
+const GALSCENE = {}; GALAXIES.forEach((g, gi) => g.planets.forEach(p => { GALSCENE[p.id] = gi; }));
+const GAL = {pos:0, target:0, drag:null, page:0, spots:{}, stars:[], press:null, davT:9};
+for (let i=0;i<160;i++) GAL.stars.push({u:Math.random()*2.6, v:Math.random(), s:0.4 + Math.random()*1.4, ph:Math.random()*7, d:0.12 + Math.random()*0.4});
+function galSpots(id){
+  if (GAL.spots[id]) return GAL.spots[id];
+  let seed = 0; for (const ch of id) seed = (seed*31 + ch.charCodeAt(0)) % 9973;
+  const rnd = () => (seed = (seed*9301 + 49297) % 233280)/233280, sp = [];
+  for (let i=0;i<11;i++) sp.push({lon:rnd()*Math.PI*2, lat:(rnd() - 0.5)*1.9, s:0.12 + rnd()*0.22, light:rnd() < 0.55});
+  return (GAL.spots[id] = sp);
+}
+const GBTN = {sound:{x:120, y:115, r:80}, full:{x:300, y:115, r:70}, album:{x:2440, y:118, r:90}, gift:{x:2215, y:125, r:88}};
+function galBtnHit(o, x, y){ return dist(x, y, px(o.x), py(o.y)) < Math.min(px(o.r), py(o.r)*1.2)*1.15; }
+function giftReady(){ return SAVE.giftDay !== todayStr(); }
+
+function drawGalPlanet(o, cx, cy, r, i){
+  const spin = T*0.35*(i % 2 ? -1 : 1) + i;
+  ctx.save();
+  // ring back
+  ctx.strokeStyle = o.ring; ctx.lineWidth = r*0.1; ctx.globalAlpha = 0.85;
+  ctx.beginPath(); ctx.ellipse(cx, cy + r*0.12, r*1.42, r*0.32, -0.2, Math.PI, 2*Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
+  // moon behind
+  const ma = T*0.9 + i*1.7, mx = cx + Math.cos(ma)*r*1.42, my = cy + r*0.12 + Math.sin(ma)*r*0.32 - Math.cos(ma)*r*0.06;
+  const moonBehind = Math.sin(ma) < 0;
+  const drawMoon = () => { const mr = r*0.13; const g2 = ctx.createRadialGradient(mx - mr*0.3, my - mr*0.3, mr*0.1, mx, my, mr); g2.addColorStop(0, '#fff'); g2.addColorStop(1, '#b9b3d9'); ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 7); ctx.fill(); };
+  if (moonBehind) drawMoon();
+  // sphere
+  const g = ctx.createRadialGradient(cx - r*0.35, cy - r*0.4, r*0.1, cx, cy, r); g.addColorStop(0, o.c1); g.addColorStop(0.62, o.c2); g.addColorStop(1, o.c3);
+  ctx.shadowColor = o.c2; ctx.shadowBlur = r*0.25 + Math.sin(T*3 + i)*r*0.08; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  // rotating surface spots
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r*0.985, 0, 7); ctx.clip();
+  for (const s of galSpots(o.id)){
+    const lon = s.lon + spin, c = Math.cos(lon); if (c < 0.05) continue;
+    const x = cx + Math.sin(lon)*Math.cos(s.lat*0.8)*r, y = cy + Math.sin(s.lat*0.8)*r*0.95, w = s.s*r*c, h = s.s*r*0.8*Math.cos(s.lat*0.8);
+    ctx.fillStyle = s.light ? `rgba(255,255,255,${0.22*c})` : `rgba(0,0,40,${0.16*c})`;
+    ctx.beginPath(); ctx.ellipse(x, y, w, h, 0, 0, 7); ctx.fill();
+  }
+  if (o.checker){ const sq = r*0.16, off = (spin*r*0.5) % (sq*2); for (let k=-8;k<9;k++) for (let j=0;j<2;j++){ ctx.fillStyle = (k + j) % 2 ? 'rgba(255,255,255,0.8)' : 'rgba(20,20,20,0.75)'; ctx.fillRect(cx + k*sq + off, cy + r*0.2 + j*sq, sq, sq); } }
+  // shading
+  const sh = ctx.createRadialGradient(cx - r*0.3, cy - r*0.35, r*0.2, cx, cy, r*1.02); sh.addColorStop(0, 'rgba(255,255,255,0.18)'); sh.addColorStop(0.7, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,40,0.35)');
+  ctx.fillStyle = sh; ctx.fillRect(cx - r, cy - r, r*2, r*2);
+  ctx.restore();
+  ctx.lineWidth = r*0.045; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+  // icons
+  if (o.letters){
+    for (const [ch, col, dx, dy, s, rt] of [['А','#e53935',-0.45,-0.25,0.5,-0.2],['Б','#1e88e5',0.05,-0.38,0.48,0.1],['В','#43a047',0.48,-0.1,0.45,0.25]]){
+      ctx.save(); ctx.translate(cx + dx*r, cy + dy*r + Math.sin(T*3 + dx*5)*r*0.05); ctx.rotate(rt); outlined(ch, 0, 0, Math.round(r*s), col, '#ffffff'); ctx.restore(); }
+  } else if (o.cards){
+    const fl = (Math.sin(T*1.6) + 1)/2, bk = IMG.m_back, fc = IMG.m_marshall;
+    if (bk && fc){ const cw = r*0.62, ch = cw*bk.height/bk.width;
+      ctx.save(); ctx.translate(cx - r*0.33, cy - r*0.1); ctx.rotate(-0.18); ctx.drawImage(bk, -cw/2, -ch/2, cw, ch); ctx.restore();
+      ctx.save(); ctx.translate(cx + r*0.33, cy - r*0.1); ctx.rotate(0.18); ctx.scale(Math.abs(Math.cos(fl*Math.PI)) + 0.02, 1); const im = fl > 0.5 ? fc : bk; ctx.drawImage(im, -cw/2, -ch/2, cw, ch); ctx.restore(); }
+  } else for (const [k, dx, dy, s] of (o.icons || [])){
+    const im = IMG[k]; if (!im || !im.width) continue; const w = r*s, h = w*im.height/im.width, wob = Math.sin(T*2 + dx*5)*r*0.04;
+    ctx.drawImage(im, cx + dx*r - w/2, cy + dy*r - h/2 + wob, w, h);
+  }
+  // ring front + moon front
+  ctx.strokeStyle = o.ring; ctx.lineWidth = r*0.1; ctx.globalAlpha = 0.9;
+  ctx.beginPath(); ctx.ellipse(cx, cy + r*0.12, r*1.42, r*0.32, -0.2, 0, Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
+  if (!moonBehind) drawMoon();
+  ctx.restore();
+  // label pill
+  const lw = r*1.55, lh = r*0.36, ly = cy + r*1.12, pp = 1 + Math.sin(T*4 + i)*0.03;
+  ctx.save(); ctx.translate(cx, ly); ctx.scale(pp, pp); ctx.fillStyle = 'rgba(25,15,80,0.75)'; ctx.strokeStyle = o.ring; ctx.lineWidth = lh*0.1;
+  roundRect(-lw/2, -lh/2, lw, lh, lh/2); ctx.fill(); ctx.stroke(); ctx.restore();
+  outlined(o.name, cx, ly + 1, Math.round(Math.min(lh*0.56, lw*1.5/o.name.length)), '#fff59a', '#2b145e');
+  // level stars under the label
+  const L = lvl(o.id); if (L > 0){ for (let s=0;s<Math.min(L, 5);s++) drawStar(cx + (s - (Math.min(L,5) - 1)/2)*r*0.2, ly + lh*0.85, r*0.075, '#ffd23f', '#b06a00'); }
+}
+function galPlanetScreen(gi, o){
+  const off = (gi - GAL.pos)*W, bob = Math.sin(T*1.3 + o.x*0.01)*py(12);
+  const pr = GAL.press && GAL.press.id === o.id ? 1 + Math.sin(Math.min(1, GAL.press.t/0.35)*Math.PI)*0.18 : 1;
+  return {cx: px(o.x) + off, cy: py(o.y) + bob, r: Math.min(px(o.r), py(o.r)*1.15)*pr};
+}
+function drawGalBg(){
+  // base: space picture with gentle parallax
+  const bg = IMG.bgspace, sc = 1.12, bw = W*sc, bh = H*sc;
+  ctx.drawImage(bg, -(bw - W)/2 - GAL.pos*W*0.06, -(bh - H)/2, bw, bh);
+  // galaxy tint per page (blended by position)
+  for (let gi=0;gi<GALAXIES.length;gi++){
+    const a = Math.max(0, 1 - Math.abs(GAL.pos - gi)); if (a <= 0) continue;
+    const g = ctx.createRadialGradient(W*0.5 + (gi - GAL.pos)*W*0.4, H*0.55, H*0.1, W*0.5, H*0.55, W*0.75);
+    g.addColorStop(0, GALAXIES[gi].tint + (0.28*a) + ')'); g.addColorStop(1, GALAXIES[gi].tint + '0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  // nebula swirl (slow rotation)
+  ctx.save(); ctx.globalAlpha = 0.18; ctx.translate(W*0.5 - GAL.pos*W*0.3, H*0.55); ctx.rotate(T*0.03);
+  for (let k=0;k<3;k++){ ctx.rotate(Math.PI*2/3); const g = ctx.createRadialGradient(W*0.25, 0, 0, W*0.25, 0, W*0.22); g.addColorStop(0, k === 0 ? '#ffffff' : k === 1 ? '#ffb3f0' : '#9ad7ff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(W*0.25, 0, W*0.22, H*0.12, 0.4, 0, 7); ctx.fill(); }
+  ctx.restore();
+  // parallax twinkling stars
+  for (const s of GAL.stars){
+    const x = ((s.u - GAL.pos*s.d) % 2.6 + 2.6) % 2.6*W - W*0.3, y = s.v*H; if (x < -10 || x > W + 10) continue;
+    const a = 0.35 + 0.65*Math.max(0, Math.sin(T*2*s.s + s.ph)); ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.beginPath(); ctx.arc(x, y, s.s*1.6*(H/700), 0, 7); ctx.fill();
+  }
+}
+function drawGift(){
+  const o = GBTN.gift, x = px(o.x), y = py(o.y), r = Math.min(px(o.r), py(o.r)*1.2), sh = Math.sin(T*9)*(Math.sin(T*1.5) > 0.6 ? 0.18 : 0.03);
+  ctx.save(); ctx.translate(x, y + Math.sin(T*3)*r*0.08); ctx.rotate(sh);
+  ctx.shadowColor = '#ffe14f'; ctx.shadowBlur = r*0.5;
+  ctx.fillStyle = '#ff4fa0'; roundRect(-r*0.62, -r*0.25, r*1.24, r*0.85, r*0.1); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#ff76b8'; roundRect(-r*0.72, -r*0.48, r*1.44, r*0.3, r*0.08); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(-r*0.11, -r*0.48, r*0.22, r*1.08);
+  ctx.beginPath(); ctx.ellipse(-r*0.25, -r*0.6, r*0.25, r*0.14, -0.5, 0, 7); ctx.ellipse(r*0.25, -r*0.6, r*0.25, r*0.14, 0.5, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawAlbumBtn(){
+  const o = GBTN.album, x = px(o.x), y = py(o.y), r = Math.min(px(o.r), py(o.r)*1.2);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(T*2)*0.05);
+  ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = r*0.08; ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = r*0.2;
+  roundRect(-r*0.7, -r*0.85, r*1.4, r*1.6, r*0.16); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+  ctx.fillStyle = '#e8a400'; ctx.fillRect(-r*0.7, -r*0.85, r*0.18, r*1.6);
+  drawStar(r*0.08, -r*0.12, r*0.42, '#ff5a8a', '#fff');
+  ctx.restore();
+  const n = SAVE.stickers.length; outlined(n + '', x + r*0.6, y + r*0.7, Math.round(r*0.4), '#fff', '#c2185b');
+}
+function drawMenu(){
+  drawGalBg();
+  for (let gi=0;gi<GALAXIES.length;gi++){
+    const off = (gi - GAL.pos)*W; if (Math.abs(off) > W*1.05) continue;
+    const G2 = GALAXIES[gi];
+    outlined(G2.title, W/2 + off, py(205) + Math.sin(T*1.5)*py(6), Math.round(py(105)), '#ffe14f', '#3a1d6e');
+    G2.planets.forEach((o, i) => { const s = galPlanetScreen(gi, o); if (s.cx < -s.r*2 || s.cx > W + s.r*2) return; drawGalPlanet(o, s.cx, s.cy, s.r, i + gi*5); });
+  }
+  // arrows
+  const ar = Math.min(px(70), py(70)*1.2), pulse = 1 + Math.sin(T*5)*0.12;
+  if (GAL.target < GALAXIES.length - 1) galArrow(W - px(70), H*0.5, ar*pulse, 1);
+  if (GAL.target > 0) galArrow(px(70), H*0.5, ar*pulse, -1);
+  // dots
+  for (let i=0;i<GALAXIES.length;i++){ const a = Math.max(0, 1 - Math.abs(GAL.pos - i)), x = W/2 + (i - (GALAXIES.length - 1)/2)*px(70), y = py(1395), r = py(16) + a*py(8);
+    ctx.fillStyle = a > 0.5 ? '#ffe14f' : 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(x, y, r*(1 + a*0.8), r, 0, 0, 7); ctx.fill(); }
+  // guide David
+  const im = IMG.s_dwave, gh = py(320), gw = gh*im.width/im.height, jump = GAL.davT < 0.6 ? -Math.sin(GAL.davT/0.6*Math.PI)*py(80) : 0;
+  ctx.save(); ctx.translate(px(165), py(1215) + Math.sin(T*1.2)*py(14) + jump); ctx.rotate(Math.sin(T*0.9)*0.08); ctx.drawImage(im, -gw/2, -gh/2, gw, gh); ctx.restore();
+  if (GAL.hint > 0){ const k = Math.min(1, GAL.hint); ctx.save(); ctx.globalAlpha = k; outlined('Листай ➜', px(165) + px(250), py(1110), Math.round(py(52)), '#fff', '#3a1d6e'); ctx.restore(); }
+  // top buttons
+  drawSndBtn(GBTN.sound); drawFullBtn(GBTN.full);
+  drawAlbumBtn(); if (giftReady()) drawGift();
+  drawGiftOverlay();
+}
+function drawSndBtn(o){
+  const x = px(o.x), y = py(o.y), r = Math.min(px(o.r), py(o.r)*1.2);
+  ctx.save(); ctx.fillStyle = '#ff8a1c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = r*0.1; ctx.beginPath(); ctx.arc(x, y, r*0.8, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - r*0.38, y - r*0.15); ctx.lineTo(x - r*0.15, y - r*0.15); ctx.lineTo(x + r*0.12, y - r*0.38); ctx.lineTo(x + r*0.12, y + r*0.38); ctx.lineTo(x - r*0.15, y + r*0.15); ctx.lineTo(x - r*0.38, y + r*0.15); ctx.closePath(); ctx.fill();
+  if (soundOn){ ctx.strokeStyle = '#fff'; ctx.lineWidth = r*0.08; ctx.beginPath(); ctx.arc(x + r*0.15, y, r*0.3, -0.8, 0.8); ctx.stroke(); }
+  ctx.restore(); if (!soundOn) drawMuteX(x, y);
+}
+function drawFullBtn(o){
+  const x = px(o.x), y = py(o.y), r = Math.min(px(o.r), py(o.r)*1.2);
+  ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = r*0.09; ctx.beginPath(); ctx.arc(x, y, r*0.75, 0, 7); ctx.fill(); ctx.stroke();
+  const q = r*0.32; ctx.lineWidth = r*0.1; ctx.lineCap = 'round';
+  for (const [sx, sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){ ctx.beginPath(); ctx.moveTo(x + sx*q, y + sy*q*0.35); ctx.lineTo(x + sx*q, y + sy*q); ctx.lineTo(x + sx*q*0.35, y + sy*q); ctx.stroke(); }
+  ctx.restore();
+}
+function galArrow(x, y, r, dir){
+  ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.fillStyle = 'rgba(255,225,79,0.92)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = r*0.12;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#3a1d6e'; ctx.beginPath(); ctx.moveTo(-r*0.25, -r*0.45); ctx.lineTo(r*0.4, 0); ctx.lineTo(-r*0.25, r*0.45); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function updMenu(dt){
+  GAL.davT += dt; if (GAL.hint === undefined) GAL.hint = SAVE.plays < 3 ? 6 : 0; if (GAL.hint > 0) GAL.hint -= dt*0.5;
+  if (GAL.press){ GAL.press.t += dt; if (GAL.press.t > 0.5) GAL.press = null; }
+  if (!GAL.drag){ GAL.pos += (GAL.target - GAL.pos)*Math.min(1, dt*9); if (Math.abs(GAL.target - GAL.pos) < 0.0005) GAL.pos = GAL.target; }
+  if (GIFT) updGift(dt);
+}
+function galSetPage(p, speak){
+  p = clamp(p, 0, GALAXIES.length - 1);
+  if (p !== GAL.target){ GAL.target = p; SFX.whoosh && SFX.whoosh(); if (speak !== false) say(GALAXIES[p].speech); GAL.hint = 0; }
+}
+function menuDown(x, y){
+  if (GIFT){ giftTap(); return; }
+  GAL.drag = {x0:x, y0:y, pos0:GAL.pos, t0:performance.now(), moved:false, lastX:x};
+}
+function menuMove(x, y){
+  const d = GAL.drag; if (!d) return;
+  const dx = x - d.x0; if (Math.abs(dx) > 14) d.moved = true;
+  let p = d.pos0 - dx/W; if (p < 0) p *= 0.35; if (p > GALAXIES.length - 1) p = GALAXIES.length - 1 + (p - GALAXIES.length + 1)*0.35;
+  GAL.pos = p; d.lastX = x;
+}
+function menuUp(x, y){
+  const d = GAL.drag; GAL.drag = null; if (!d) return;
+  if (!d.moved){ GAL.pos = d.pos0; menuTapAt(x, y); return; }
+  const dx = x - d.x0, v = dx/Math.max(1, performance.now() - d.t0);
+  let p = Math.round(GAL.pos); if (Math.abs(dx) > W*0.1 || Math.abs(v) > 0.5) p = Math.round(d.pos0) - Math.sign(dx);
+  galSetPage(p);
+}
+function menuTap(x, y){ menuDown(x, y); }
+function menuTapAt(x, y){
+  if (galBtnHit(GBTN.sound, x, y)){ setSound(!soundOn); SFX.click(); return; }
+  if (galBtnHit(GBTN.full, x, y)){ SFX.click(); goFullscreen(); return; }
+  if (galBtnHit(GBTN.album, x, y)){ SFX.click(); say('Мои наклейки!'); ALB.page = GAL.target; changeScene('album'); return; }
+  if (giftReady() && galBtnHit(GBTN.gift, x, y)){ openGift(); return; }
+  if (x > W - px(140) && Math.abs(y - H*0.5) < py(130)){ galSetPage(GAL.target + 1); return; }
+  if (x < px(140) && Math.abs(y - H*0.5) < py(130)){ galSetPage(GAL.target - 1); return; }
+  if (dist(x, y, px(165), py(1215)) < py(170)){ GAL.davT = 0; SFX.jump(); say('Привет, Давид! Куда полетим?'); return; }
+  const gi = GAL.target, G2 = GALAXIES[gi];
+  for (const o of G2.planets){
+    const s = galPlanetScreen(gi, o);
+    if (dist(x, y, s.cx, s.cy) < s.r*1.1 || (Math.abs(x - s.cx) < s.r*0.8 && Math.abs(y - (s.cy + s.r*1.12)) < s.r*0.25)){
+      GAL.press = {id:o.id, t:0}; (SFX[o.sfx] || SFX.win)(); burstStars(s.cx, s.cy, 28); say(o.speech);
+      setTimeout(() => changeScene(o.id), 280); return;
+    }
+  }
+}
+
+// ---------- daily gift ----------
+let GIFT = null;
+function openGift(){
+  SAVE.giftDay = todayStr(); const st = awardSticker(null, true); saveGame();
+  GIFT = {t:0, st}; SFX.win(); say('Подарок для Давида!');
+}
+function updGift(dt){ GIFT.t += dt; if (GIFT.t > 1.0 && !GIFT.boom){ GIFT.boom = true; SFX.pop(); confetti(120); burstStars(W/2, H*0.5, 40); if (GIFT.st) setTimeout(() => say(GIFT && GIFT.st ? GIFT.st.n + '!' : 'Ура!'), 900); } }
+function giftTap(){ if (GIFT && GIFT.t > 1.8){ GIFT = null; SFX.click(); } }
+function drawGiftOverlay(){
+  if (!GIFT) return; const t = GIFT.t;
+  ctx.save(); ctx.fillStyle = `rgba(20,10,60,${Math.min(0.7, t*1.5)})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+  const r = Math.min(W, H)*0.22;
+  if (t < 1.0){
+    const sh = Math.sin(t*40)*0.12*t, s = 0.6 + t*0.5; ctx.save(); ctx.translate(W/2, H*0.55); ctx.rotate(sh); ctx.scale(s, s);
+    ctx.fillStyle = '#ff4fa0'; roundRect(-r*0.62, -r*0.25, r*1.24, r*0.85, r*0.1); ctx.fill(); ctx.fillStyle = '#ff76b8'; roundRect(-r*0.72, -r*0.48, r*1.44, r*0.3, r*0.08); ctx.fill();
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(-r*0.11, -r*0.48, r*0.22, r*1.08); ctx.restore();
+  } else {
+    const k = Math.min(1, (t - 1.0)/0.5), e = easeOutBack(k);
+    ctx.save(); ctx.translate(W/2, H*0.5); ctx.rotate(T*0.5); ctx.globalAlpha = 0.5; for (let i=0;i<12;i++){ ctx.rotate(Math.PI/6); ctx.fillStyle = i % 2 ? '#ffe14f' : '#ff9df0'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r*2.2, -r*0.25); ctx.lineTo(r*2.2, r*0.25); ctx.closePath(); ctx.fill(); } ctx.restore();
+    if (GIFT.st){ drawStickerBadge(GIFT.st.k, W/2, H*0.5, r*0.85*e, Math.sin(T*2)*0.08); outlined(GIFT.st.n, W/2, H*0.5 + r*1.1, Math.round(r*0.24), '#fff', '#3a1d6e'); }
+    else outlined('Все наклейки собраны!', W/2, H*0.5, Math.round(r*0.26), '#fff', '#3a1d6e');
+    outlined('Подарок для Давида!', W/2, H*0.14, Math.round(r*0.3*e), '#ffe14f', '#3a1d6e');
+    if (t > 1.8) outlined('Нажми, чтобы продолжить', W/2, H*0.93, Math.round(r*0.13), 'rgba(255,255,255,0.9)', '#3a1d6e');
+  }
+}
+
+// ---------- sticker album ----------
+const ALB = {page:0, pop:null, drag:null};
+function albumSlots(){
+  const pg = ALBUM_PAGES[ALB.page], out = [];
+  if (pg.dinos){
+    const cols = 4, rows = 2, x0 = 300, y0 = 400, cw = 494, ch = 440;
+    for (let i=0;i<8;i++) out.push({x: x0 + (i % cols)*cw + cw/2, y: y0 + Math.floor(i/cols)*ch + ch/2, w: cw - 40, h: ch - 50, dino: DINO_IMGS[DINO_IMGS.length - 1 - i] || null});
+    return out;
+  }
+  const ids = []; for (const s of pg.ids) STICKERS[s].forEach((d, i) => ids.push(stId(s, i)));
+  const cols = 8, cw = 262, ch = 232, x0 = 1288 - cols*cw/2, y0 = 360;
+  ids.forEach((id, i) => out.push({x: x0 + (i % cols)*cw + cw/2, y: y0 + Math.floor(i/cols)*ch + ch/2, w: cw - 26, h: ch - 26, id}));
+  return out;
+}
+function drawAlbum(dt){
+  if (ALB.pop){ ALB.pop.t += dt; if (ALB.pop.t > 0.7) ALB.pop = null; }
+  ctx.drawImage(IMG.bgspace, 0, 0, W, H);
+  // book
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = py(40);
+  const bx = px(150), by = py(250), bw = px(2276), bh = py(1080);
+  const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#fff8e6'); g.addColorStop(1, '#ffe9bf'); ctx.fillStyle = g;
+  roundRect(bx, by, bw, bh, py(50)); ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = '#e8a400'; ctx.lineWidth = py(12); ctx.stroke();
+  ctx.strokeStyle = 'rgba(232,164,0,0.35)'; ctx.lineWidth = py(4); ctx.beginPath(); ctx.moveTo(px(1288), by + py(20)); ctx.lineTo(px(1288), by + bh - py(20)); ctx.stroke(); ctx.restore();
+  const pg = ALBUM_PAGES[ALB.page];
+  outlined('Мои наклейки: ' + pg.title, W/2, py(160), Math.round(py(80)), '#ffe14f', '#3a1d6e');
+  for (const s of albumSlots()){
+    const x = px(s.x), y = py(s.y), w = px(s.w), h = py(s.h);
+    const own = s.dino ? true : hasSticker(s.id);
+    ctx.save(); ctx.fillStyle = own ? '#ffffff' : 'rgba(150,120,80,0.15)'; ctx.strokeStyle = own ? '#ffd23f' : 'rgba(150,120,80,0.35)'; ctx.lineWidth = py(5);
+    if (!own) ctx.setLineDash([py(14), py(10)]); roundRect(x - w/2, y - h/2, w, h, py(24)); ctx.fill(); ctx.stroke(); ctx.restore();
+    if (s.dino){ if (s.dino.im.width){ const sc = Math.min(w*0.9/s.dino.im.width, h*0.78/s.dino.im.height); ctx.drawImage(s.dino.im, x - s.dino.im.width*sc/2, y - h*0.08 - s.dino.im.height*sc/2, s.dino.im.width*sc, s.dino.im.height*sc);
+        outlined(s.dino.n, x, y + h*0.4, Math.round(py(36)), '#3a1d6e', '#fff'); } continue; }
+    if (s.dino === null && pg.dinos){ outlined('?', x, y, Math.round(py(90)), 'rgba(150,120,80,0.4)', 'rgba(255,255,255,0.6)'); continue; }
+    if (own){ const d = stDef(s.id), pop = ALB.pop && ALB.pop.id === s.id ? 1 + Math.sin(ALB.pop.t/0.7*Math.PI)*0.3 : 1;
+      drawStickerImg(d.k, x, y - h*0.06 + Math.sin(T*2 + s.x)*py(3), Math.min(w, h)*0.8*pop, Math.sin(T*1.5 + s.y)*0.05); }
+    else outlined('?', x, y, Math.round(py(80)), 'rgba(150,120,80,0.45)', 'rgba(255,255,255,0.7)');
+  }
+  if (pg.dinos && !DINO_IMGS.length) outlined('Раскрась динозавра — и он появится здесь!', W/2, py(1270), Math.round(py(48)), '#7a4a12', '#fff');
+  else if (!pg.dinos){ const all = albumSlots(), n = all.filter(s => hasSticker(s.id)).length; outlined('Собрано: ' + n + ' из ' + all.length, W/2, py(1270), Math.round(py(52)), '#7a4a12', '#fff'); }
+  // nav
+  const ar = Math.min(px(70), py(70)*1.2);
+  if (ALB.page < ALBUM_PAGES.length - 1) galArrow(W - px(70), H*0.55, ar, 1);
+  if (ALB.page > 0) galArrow(px(70), H*0.55, ar, -1);
+  // home button
+  const hx = px(150), hy = py(145), hr = Math.min(px(100), py(100)*1.2);
+  ctx.save(); ctx.fillStyle = '#3fcf4a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = hr*0.1; ctx.beginPath(); ctx.arc(hx, hy, hr*0.85, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(hx, hy - hr*0.45); ctx.lineTo(hx + hr*0.45, hy - hr*0.02); ctx.lineTo(hx + hr*0.3, hy - hr*0.02); ctx.lineTo(hx + hr*0.3, hy + hr*0.38); ctx.lineTo(hx - hr*0.3, hy + hr*0.38); ctx.lineTo(hx - hr*0.3, hy - hr*0.02); ctx.lineTo(hx - hr*0.45, hy - hr*0.02); ctx.closePath(); ctx.fill(); ctx.restore();
+  if (!soundOn) drawMuteX(px(2430), py(140));
+  for (let i=0;i<ALBUM_PAGES.length;i++){ const x = W/2 + (i - 1)*px(60), y = py(1395); ctx.fillStyle = i === ALB.page ? '#ffe14f' : 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(x, y, py(i === ALB.page ? 20 : 14), 0, 7); ctx.fill(); }
+}
+function albumDown(x, y){ ALB.drag = {x0:x, y0:y}; }
+function albumUp(x, y){
+  const d = ALB.drag; ALB.drag = null; if (!d) return;
+  const dx = x - d.x0;
+  if (Math.abs(dx) > W*0.08){ const p = clamp(ALB.page - Math.sign(dx), 0, ALBUM_PAGES.length - 1); if (p !== ALB.page){ ALB.page = p; SFX.whoosh && SFX.whoosh(); } return; }
+  if (dist(x, y, px(150), py(145)) < Math.min(px(100), py(100))*1.3){ SFX.click(); changeScene('menu'); return; }
+  if (dist(x, y, px(2430), py(140)) < Math.min(px(95), py(95))*1.3){ setSound(!soundOn); SFX.click(); return; }
+  if (x > W - px(140) && ALB.page < ALBUM_PAGES.length - 1){ ALB.page++; SFX.whoosh && SFX.whoosh(); return; }
+  if (x < px(140) && ALB.page > 0){ ALB.page--; SFX.whoosh && SFX.whoosh(); return; }
+  for (const s of albumSlots()){
+    if (Math.abs(x - px(s.x)) < px(s.w)/2 && Math.abs(y - py(s.y)) < py(s.h)/2){
+      if (s.dino){ SFX.roar(); say(s.dino.n + '!'); return; }
+      if (s.id && hasSticker(s.id)){ ALB.pop = {id:s.id, t:0}; SFX.pop(); burstStars(x, y, 12); say(stDef(s.id).n + '!'); }
+      else if (s.id){ SFX.locked ? SFX.locked() : SFX.click(); say('Эту наклейку ещё надо заработать!'); }
+      return;
+    }
+  }
+}
+
+// ---------- results: sticker badge ----------
+function resultsSticker(r){
+  if (!r.awarded){ r.awarded = true; r.sticker = onGameFinished(scene); }
+  if (r.sticker && r.t > 3.4 && !r.stSaid){ r.stSaid = true; say('Новая наклейка!'); SFX.pop(); }
+}
+function drawResultsSticker(x, y, pw, ph){
+  const r = R; if (!r || !r.sticker || r.t < 2.2) return;
+  const k = Math.min(1, (r.t - 2.2)/0.45), rr = Math.min(pw, ph)*0.15*easeOutBack(k), cx = x + pw - rr*0.6, cy = y + rr*0.5;
+  drawStickerBadge(r.sticker.k, cx, cy, rr, 0.18 + Math.sin(T*3)*0.06);
+  if (k >= 1) outlined('Новая наклейка!', cx, cy + rr*1.25, Math.round(rr*0.28), '#ffe14f', '#3a1d6e');
+}
+
+// ---------- wash: paint colours ----------
+const CW_PAINTS = [null, '#ff2a2a', '#ff8a00', '#ffd400', '#2ecc40', '#1e6bff', '#a033ff', '#ff4fb8'];
+const CW_PAINT_CACHE = {};
+function cwPainted(key, col){
+  if (!col) return IMG[key];
+  const ck = key + col; if (CW_PAINT_CACHE[ck]) return CW_PAINT_CACHE[ck];
+  const im = IMG[key], c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d');
+  x.drawImage(im, 0, 0); x.globalCompositeOperation = 'hue'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height);
+  x.globalCompositeOperation = 'saturation'; x.globalAlpha = 0.35; x.fillRect(0, 0, c.width, c.height); x.globalAlpha = 1;
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0);
+  return (CW_PAINT_CACHE[ck] = c);
+}
+function cwPaintBtns(){ return CW_PAINTS.map((c, i) => ({c, x: px(760 + i*118), y: py(300), r: Math.min(px(48), py(48)*1.15)})); }
+function drawCwPaints(){
+  const c = CW.car; if (!c || c.stage !== 'shiny') return;
+  const B = cwPaintBtns();
+  ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.75)'; roundRect(B[0].x - B[0].r*1.6, B[0].y - B[0].r*1.5, (B[B.length-1].x - B[0].x) + B[0].r*3.2, B[0].r*3, B[0].r*1.4); ctx.fill(); ctx.restore();
+  for (const b of B){
+    const sel = (c.paint || null) === b.c, pr = sel ? 1.18 + Math.sin(T*6)*0.05 : 1;
+    ctx.save(); ctx.translate(b.x, b.y); ctx.scale(pr, pr);
+    if (b.c){ ctx.fillStyle = b.c; ctx.beginPath(); ctx.moveTo(0, -b.r*1.1); ctx.bezierCurveTo(b.r*0.9, -b.r*0.1, b.r*0.9, b.r*0.9, 0, b.r*0.9); ctx.bezierCurveTo(-b.r*0.9, b.r*0.9, -b.r*0.9, -b.r*0.1, 0, -b.r*1.1); ctx.fill(); }
+    else { const g = ctx.createConicGradient ? ctx.createConicGradient(T, 0, 0) : null; if (g){ ['#ff2a2a','#ffd400','#2ecc40','#1e6bff','#a033ff','#ff2a2a'].forEach((cc, i) => g.addColorStop(i/5, cc)); ctx.fillStyle = g; } else ctx.fillStyle = '#ccc'; ctx.beginPath(); ctx.arc(0, 0, b.r*0.85, 0, 7); ctx.fill(); }
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = b.r*0.15; ctx.stroke(); ctx.restore();
+  }
+}
+function cwPaintTap(x, y){
+  const c = CW.car; if (!c || c.stage !== 'shiny') return false;
+  for (const b of cwPaintBtns()) if (dist(x, y, b.x, b.y) < b.r*1.3){
+    c.paint = b.c; SFX.splash(); burstStars(b.x, b.y, 12, b.c || '#fff'); const r = cwRect(); burstStars(r.x + r.w/2, r.y + r.h/2, 18, b.c || '#fff');
+    say(b.c ? ['Красная!', 'Оранжевая!', 'Жёлтая!', 'Зелёная!', 'Синяя!', 'Фиолетовая!', 'Розовая!'][CW_PAINTS.indexOf(b.c) - 1] : 'Как было!'); return true;
+  }
+  return false;
+}
+
+// ---------- fish: aquarium ----------
+const AQ = {open:false, t:0, fish:[]};
+const AQ_BTN = {x:2250, y:112, r:82};
+function aqAdd(k){ SAVE.fish[k] = (SAVE.fish[k] || 0) + 1; saveGame(); }
+function aqOpen(){
+  AQ.open = true; AQ.t = 0; AQ.fish = [];
+  const list = []; for (const [k, n] of Object.entries(SAVE.fish)) for (let i=0;i<Math.min(n, 6);i++) list.push(k);
+  list.slice(0, 24).forEach(k => AQ.fish.push({k, x:Math.random(), y:0.2 + Math.random()*0.6, v:(0.05 + Math.random()*0.08)*(Math.random() < 0.5 ? -1 : 1), ph:Math.random()*7, s:0.8 + Math.random()*0.5}));
+  SFX.splash(); say(list.length ? 'Мой аквариум! Здесь живут все пойманные рыбки!' : 'Аквариум пока пустой. Поймай рыбку!');
+}
+function drawAqBtn(){
+  const x = px(AQ_BTN.x), y = py(AQ_BTN.y), r = Math.min(px(AQ_BTN.r), py(AQ_BTN.r)*1.2);
+  ctx.save(); ctx.fillStyle = '#2aa9e0'; ctx.strokeStyle = '#fff'; ctx.lineWidth = r*0.1; roundRect(x - r*0.8, y - r*0.62, r*1.6, r*1.24, r*0.25); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(x - r*0.8, y + r*0.35, r*1.6, r*0.27); ctx.restore();
+  const im = IMG.fi_clown; if (im && im.width){ const w = r*1.1, h = w*im.height/im.width; ctx.drawImage(im, x - w/2 + Math.sin(T*2)*r*0.1, y - h/2 - r*0.08, w, h); }
+}
+function drawAquarium(dt){
+  if (!AQ.open) return; AQ.t += dt;
+  const k = Math.min(1, AQ.t/0.35);
+  ctx.save(); ctx.fillStyle = `rgba(10,20,60,${0.6*k})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+  const tw = W*0.78, th = H*0.72, tx = W/2 - tw/2, ty = H*0.15 + (1 - easeOutBack(k))*H*0.3;
+  ctx.save(); const g = ctx.createLinearGradient(0, ty, 0, ty + th); g.addColorStop(0, '#8fe3ff'); g.addColorStop(1, '#1673c4'); ctx.fillStyle = g; roundRect(tx, ty, tw, th, H*0.04); ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = '#f2d38a'; ctx.beginPath(); ctx.moveTo(tx, ty + th*0.86); for (let i=0;i<=20;i++) ctx.lineTo(tx + tw*i/20, ty + th*(0.85 + Math.sin(i*1.3)*0.025)); ctx.lineTo(tx + tw, ty + th); ctx.lineTo(tx, ty + th); ctx.fill();
+  for (let i=0;i<6;i++){ const sx = tx + tw*(0.08 + i*0.17); ctx.strokeStyle = '#2fa84f'; ctx.lineWidth = H*0.012; ctx.beginPath(); ctx.moveTo(sx, ty + th*0.9); ctx.quadraticCurveTo(sx + Math.sin(T*1.5 + i)*H*0.04, ty + th*0.7, sx + Math.sin(T + i)*H*0.02, ty + th*0.55); ctx.stroke(); }
+  for (const f of AQ.fish){
+    f.x += f.v*dt; if (f.x < 0.05 || f.x > 0.95){ f.v = -f.v; f.x = clamp(f.x, 0.05, 0.95); }
+    const im = IMG[f.k]; if (!im || !im.width) continue; const w = H*0.14*f.s, h = w*im.height/im.width, x = tx + tw*f.x, y = ty + th*f.y + Math.sin(T*2 + f.ph)*H*0.015;
+    ctx.save(); ctx.translate(x, y); if (f.v > 0) ctx.scale(-1, 1); ctx.drawImage(im, -w/2, -h/2, w, h); ctx.restore();
+  }
+  if (Math.random() < dt*6) addPart({x:tx + tw*Math.random(), y:ty + th*0.9, vx:0, vy:-60 - Math.random()*60, life:3, r:4 + Math.random()*7, kind:'bubble'});
+  ctx.restore();
+  ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = H*0.012; roundRect(tx, ty, tw, th, H*0.04); ctx.stroke(); ctx.restore();
+  const n = Object.values(SAVE.fish).reduce((a, b) => a + b, 0);
+  outlined('Мой аквариум: ' + n + ' рыбок', W/2, ty - H*0.05, Math.round(H*0.065), '#ffe14f', '#0b2a6a');
+  if (!n) outlined('Поймай рыбку — и она будет жить здесь!', W/2, ty + th*0.45, Math.round(H*0.05), '#fff', '#0b2a6a');
+}
+
 // ---------- toasts ----------
 function drawToasts(dt){
   for (const t of toasts){
@@ -4066,6 +4604,7 @@ cv.addEventListener('pointerdown', e => {
   if (!(document.fullscreenElement || document.webkitFullscreenElement)) goFullscreen();
   if (fadeDir) return;
   if (scene === 'menu') menuTap(x, y);
+  else if (scene === 'album') albumDown(x, y);
   else if (scene === 'game') gameDown(x, y);
   else if (scene === 'pups') pupsDown(x, y);
   else if (scene === 'words') wordsDown(x, y);
@@ -4079,20 +4618,21 @@ cv.addEventListener('pointerdown', e => {
   else if (scene === 'fire') fireDown(x, y);
   else if (scene === 'fish') fishDown(x, y);
 });
-cv.addEventListener('pointermove', e => { if (!pointer.down || e.pointerId !== pointer.id) return; e.preventDefault(); const [x,y] = pos(e); if (scene==='wash') washMove(x,y); else if (scene==='clean') cleanMove(x,y); else if (scene==='fire') fireMove(x,y); else if (scene==='game') gameMove(x,y); else if (scene==='pups') pupsMove(x,y); else if (scene==='words') wordsMove(x,y); else if (scene==='build') buildMove(x,y); else if (scene==='space') spaceMove(x,y); });
-function up(e){ if (e.pointerId !== pointer.id) return; pointer.down = false; pointer.id = null; const [x,y] = pos(e); if (scene==='wash') washUp(x,y); else if (scene==='clean') cleanUp(x,y); else if (scene==='fire') fireUp(x,y); else if (scene==='fish') fishUp(x,y); else if (scene==='game') gameUp(x,y); else if (scene==='pups') pupsUp(x,y); else if (scene==='words') wordsUp(x,y); else if (scene==='build') buildUp(x,y); else if (scene==='space') spaceUp(x,y); else if (scene==='race') raceUp(x,y); }
+cv.addEventListener('pointermove', e => { if (!pointer.down || e.pointerId !== pointer.id) return; e.preventDefault(); const [x,y] = pos(e); if (scene==='menu') menuMove(x,y); else if (scene==='wash') washMove(x,y); else if (scene==='clean') cleanMove(x,y); else if (scene==='fire') fireMove(x,y); else if (scene==='game') gameMove(x,y); else if (scene==='pups') pupsMove(x,y); else if (scene==='words') wordsMove(x,y); else if (scene==='build') buildMove(x,y); else if (scene==='space') spaceMove(x,y); });
+function up(e){ if (e.pointerId !== pointer.id) return; pointer.down = false; pointer.id = null; const [x,y] = pos(e); if (scene==='menu') menuUp(x,y); else if (scene==='album') albumUp(x,y); else if (scene==='wash') washUp(x,y); else if (scene==='clean') cleanUp(x,y); else if (scene==='fire') fireUp(x,y); else if (scene==='fish') fishUp(x,y); else if (scene==='game') gameUp(x,y); else if (scene==='pups') pupsUp(x,y); else if (scene==='words') wordsUp(x,y); else if (scene==='build') buildUp(x,y); else if (scene==='space') spaceUp(x,y); else if (scene==='race') raceUp(x,y); }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else AC.resume(); });
 
 // ---------- loop ----------
-let last = performance.now();
+let last = performance.now(), FRAME_DT = 0;
 function frame(now){
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt; FRAME_DT = dt;
   ctx.clearRect(0, 0, W, H);
   updParts(dt);
   if (menuFlash){ menuFlash.t += dt; if (menuFlash.t > 0.9) menuFlash = null; }
   if (scene === 'start') { drawStart(); drawParts(); }
-  else if (scene === 'menu'){ drawMenu(); drawParts(); }
+  else if (scene === 'menu'){ updMenu(dt); drawMenu(); drawParts(); }
+  else if (scene === 'album'){ drawAlbum(dt); drawParts(); }
   else if (scene === 'game'){ updGame(dt); drawGame(); if (R) drawParts(); }
   else if (scene === 'pups'){ updPups(dt); drawPups(); }
   else if (scene === 'words'){ updWords(dt); drawWords(); }
@@ -4105,15 +4645,16 @@ function frame(now){
   else if (scene === 'wash'){ updWash(dt); drawWash(); } else if (scene === 'clean'){ updClean(dt); drawClean(); }
   else if (scene === 'fire'){ updFire(dt); drawFire(); }
   else if (scene === 'fish'){ updFish(dt); drawFish(); }
+  drawStickerPopup(dt);
   drawToasts(dt);
   // fade
   if (fadeDir){
     fade += dt * 3.2 * fadeDir;
     if (fadeDir > 0 && fade >= 1){ fade = 1; fadeDir = -1;
-      scene = fadeTo; parts = []; toasts = [];
+      const prevScene = scene; scene = fadeTo; parts = []; toasts = []; AQ.open = false; GIFT = null;
       R = null; stopLoop();
       if (scene === 'menu2') playSong('menu'); else if (scene === 'wash'){ newWash(); playSong('wash'); } else if (scene === 'clean'){ newClean(); playSong('clean'); } else if (scene === 'fire'){ newFire(); playSong('fire'); } else if (scene === 'fish'){ newFish(); playSong('fish'); }
-      else if (scene === 'game'){ newGame(); playSong('game'); } else if (scene === 'pups'){ newPups(); playSong('pups'); } else if (scene === 'words'){ newWordsRound(WG ? WG.round + 1 : 0); playSong('words'); } else if (scene === 'dino'){ newDino(); playSong('dino'); } else if (scene === 'build'){ newBuild(); playSong('build'); } else if (scene === 'space'){ newSpace(); playSong('space'); } else if (scene === 'race'){ newRace(); playSong('race'); } else if (scene === 'memory'){ newMemory(); playSong('memory'); } else if (scene === 'menu'){ playSong('menu'); }
+      else if (scene === 'game'){ newGame(); playSong('game'); } else if (scene === 'pups'){ newPups(); playSong('pups'); } else if (scene === 'words'){ newWordsRound(WG ? WG.round + 1 : 0); playSong('words'); } else if (scene === 'dino'){ newDino(); playSong('dino'); } else if (scene === 'build'){ newBuild(); playSong('build'); } else if (scene === 'space'){ newSpace(); playSong('space'); } else if (scene === 'race'){ newRace(); playSong('race'); } else if (scene === 'memory'){ newMemory(); playSong('memory'); } else if (scene === 'menu'){ playSong('menu'); const gi = GALSCENE[prevScene]; if (gi !== undefined){ GAL.target = GAL.pos = gi; } } else if (scene === 'album'){ playSong('menu'); }
     } else if (fadeDir < 0 && fade <= 0){ fade = 0; fadeDir = 0; }
     ctx.fillStyle = `rgba(255,255,255,${fade})`; ctx.fillRect(0,0,W,H);
   }
