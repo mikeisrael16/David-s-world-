@@ -4058,7 +4058,7 @@ const VOICE_LINES = {'Привет, Давид! Куда полетим?':'v_hel
   'Супер!':'v_super', 'Ура!':'v_hooray', 'Отлично!':'v_great', 'Ой! Попробуй ещё!':'v_oops', 'Новая наклейка!':'v_sticker', 'Подарок для Давида!':'v_gift',
   'Мои наклейки!':'v_album', 'Ура! Победа!':'v_win', 'Транспорт!':'v_game', 'Гонки!':'v_race', 'Автомойка!':'v_wash', 'Стройка!':'v_build',
   'Пожарные!':'v_fire', 'Щенки!':'v_pups', 'Слова!':'v_words', 'Динозавры!':'v_dino', 'Космос!':'v_space', 'Память!':'v_memory', 'Рыбалка!':'v_fish', 'Чистота!':'v_clean'};
-const VOICE_SRC = {};
+const VOICE_SRC = {"v_album": "voice/v_album.mp3", "v_build": "voice/v_build.mp3", "v_cars": "voice/v_cars.mp3", "v_clean": "voice/v_clean.mp3", "v_dino": "voice/v_dino.mp3", "v_fire": "voice/v_fire.mp3", "v_fish": "voice/v_fish.mp3", "v_game": "voice/v_game.mp3", "v_gift": "voice/v_gift.mp3", "v_good": "voice/v_good.mp3", "v_great": "voice/v_great.mp3", "v_hello": "voice/v_hello.mp3", "v_hooray": "voice/v_hooray.mp3", "v_memory": "voice/v_memory.mp3", "v_oops": "voice/v_oops.mp3", "v_pups": "voice/v_pups.mp3", "v_race": "voice/v_race.mp3", "v_space": "voice/v_space.mp3", "v_sticker": "voice/v_sticker.mp3", "v_super": "voice/v_super.mp3", "v_wash": "voice/v_wash.mp3", "v_win": "voice/v_win.mp3", "v_wonders": "voice/v_wonders.mp3", "v_words": "voice/v_words.mp3"};
 const VOICE_AU = {};
 function voiceClip(text){
   const k = VOICE_LINES[text]; if (!k || !VOICE_SRC[k]) return null;
