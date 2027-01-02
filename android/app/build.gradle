@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.mikhailgamestudio.mirdavida'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.mikhailgamestudio.mirdavida'
+        minSdk 24
+        targetSdk 34
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionName "1." + (System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+    }
+    signingConfigs {
+        release {
+            storeFile file('../mirdavida.keystore')
+            storePassword 'mirdavida2027'
+            keyAlias 'mirdavida'
+            keyPassword 'mirdavida2027'
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    aaptOptions { noCompress 'mp3', 'webp', 'jpg', 'png' }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.11.0' }
